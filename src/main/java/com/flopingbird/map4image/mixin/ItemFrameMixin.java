@@ -1,5 +1,6 @@
 package com.flopingbird.map4image.mixin;
 
+import com.flopingbird.map4image.compat.FastItemFramesCompat;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
 import net.minecraft.core.component.DataComponents;
@@ -13,8 +14,8 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.saveddata.maps.MapId;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -22,11 +23,14 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-import java.util.List;
-
 import static com.flopingbird.map4image.GenerateMapArt.createPreviewMap;
 import static com.flopingbird.map4image.utils.TagUtils.*;
 
+/**
+ * Minecraft 1.21.1 version (rebuilt from the compiled 0.2.1 jar for 1.20.5-1.21.1).
+ * Change vs. the original: neighbouring item frames are looked up through FastItemFramesCompat, which finds
+ * normal item frame entities AND Fast Item Frames blocks. The placement/removal logic itself is unchanged.
+ */
 @Mixin(ItemFrame.class)
 public abstract class ItemFrameMixin {
 
@@ -38,7 +42,7 @@ public abstract class ItemFrameMixin {
         int width = item.get(DataComponents.CUSTOM_DATA).copyTag().getInt("width");
         int height = item.get(DataComponents.CUSTOM_DATA).copyTag().getInt("height");
         int[][] mapIds = new int[height][width];
-        int currentMapID = item.get(DataComponents.MAP_ID).id() - height*width;
+        int currentMapID = item.get(DataComponents.MAP_ID).id() - height * width;
         for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) {
                 mapIds[y][x] = currentMapID;
@@ -46,8 +50,8 @@ public abstract class ItemFrameMixin {
             }
         }
 
-        //surely theres a less silly way to getPos without casting shennigans right
         ItemFrame interactedItemFrame = (ItemFrame) (Object) this;
+        Level level = interactedItemFrame.level();
         BlockPos topLeftItemFramePosition = interactedItemFrame.getPos();
         Vec3i direction = interactedItemFrame.getDirection().getNormal();
 
@@ -56,9 +60,9 @@ public abstract class ItemFrameMixin {
         if (yDirec != 0) { // on da floor or ceiling
             //player is assumed to be facing top left item frame standing where bottom of image is suppose to reside
             Vec3 playerPos = player.position();
-            Vec3 itemFrameToPlayerXZPlane = new Vec3(playerPos.x-topLeftItemFramePosition.getX(), 0, playerPos.z-topLeftItemFramePosition.getZ());
-            if (Math.abs(itemFrameToPlayerXZPlane.x) > Math.abs(itemFrameToPlayerXZPlane.z)) heightDirection = new Vec3i((int)(itemFrameToPlayerXZPlane.x/Math.abs(itemFrameToPlayerXZPlane.x)), 0, 0);
-            else heightDirection = new Vec3i(0, 0, (int)(itemFrameToPlayerXZPlane.z/Math.abs(itemFrameToPlayerXZPlane.z)));
+            Vec3 itemFrameToPlayerXZPlane = new Vec3(playerPos.x - topLeftItemFramePosition.getX(), 0, playerPos.z - topLeftItemFramePosition.getZ());
+            if (Math.abs(itemFrameToPlayerXZPlane.x) > Math.abs(itemFrameToPlayerXZPlane.z)) heightDirection = new Vec3i((int) (itemFrameToPlayerXZPlane.x / Math.abs(itemFrameToPlayerXZPlane.x)), 0, 0);
+            else heightDirection = new Vec3i(0, 0, (int) (itemFrameToPlayerXZPlane.z / Math.abs(itemFrameToPlayerXZPlane.z)));
             heightDirection = heightDirection.multiply(yDirec);
             widthDirection = new Vec3i(heightDirection.getZ(), 0, -heightDirection.getX()).multiply(yDirec);
         } else {
@@ -67,19 +71,15 @@ public abstract class ItemFrameMixin {
         }
         ItemFrame[][] itemFrames = new ItemFrame[height][width];
 
-
-
-
         boolean failed = false;
         blockCheck:
         for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) {
                 BlockPos currentItemFrameBlockPos = topLeftItemFramePosition.offset(widthDirection.multiply(x).offset(heightDirection.multiply(y)));
-                List<ItemFrame> itemFramesAtBlock = interactedItemFrame.level().getEntitiesOfClass(ItemFrame.class, new AABB(currentItemFrameBlockPos));
-                if (itemFramesAtBlock.isEmpty()) {failed = true; break blockCheck;}
-                for (ItemFrame itemFrame : itemFramesAtBlock)
-                    if (itemFrame.getDirection().getNormal().equals(direction) && itemFrame.getItem().is(Items.AIR)) { itemFrames[y][x] = itemFrame; break; }
-                if (itemFrames[y][x] == null) {failed = true; break blockCheck;}
+                // finds normal item frame entities as well as Fast Item Frames blocks
+                ItemFrame found = FastItemFramesCompat.findFrame(level, currentItemFrameBlockPos, direction, frame -> frame.getItem().is(Items.AIR));
+                if (found == null) { failed = true; break blockCheck; }
+                itemFrames[y][x] = found;
             }
         }
 
@@ -88,7 +88,6 @@ public abstract class ItemFrameMixin {
             cir.setReturnValue(InteractionResult.FAIL);
             return;
         }
-
 
         for (int y = 0; y < height; y++)
             for (int x = 0; x < width; x++) {
@@ -112,31 +111,31 @@ public abstract class ItemFrameMixin {
                 int additionalRotation = 0;
                 if (yDirec == -1 && widthDirection.getZ() == 0) additionalRotation = 2;
                 if (heightDirection.getY() == -1 || heightDirection.getZ() == 1) {
-                    itemFrames[y][x].setRotation(0+additionalRotation);
+                    itemFrames[y][x].setRotation(0 + additionalRotation);
                 } else if (heightDirection.getZ() == 0) {
                     if (heightDirection.getX() == 1) {
-                        itemFrames[y][x].setRotation(3+additionalRotation);
-                    } else itemFrames[y][x].setRotation(1+additionalRotation);
-                } else itemFrames[x][y].setRotation(2+additionalRotation);
+                        itemFrames[y][x].setRotation(3 + additionalRotation);
+                    } else itemFrames[y][x].setRotation(1 + additionalRotation);
+                } else itemFrames[x][y].setRotation(2 + additionalRotation);
+
+                // Fast Item Frames blocks must be told that their content changed (block state, saving, client sync).
+                // The clicked frame is skipped: Fast Item Frames updates it itself after interact() returned SUCCESS.
+                if (itemFrames[y][x] != interactedItemFrame) FastItemFramesCompat.markUpdated(itemFrames[y][x]);
             }
         cir.setReturnValue(InteractionResult.SUCCESS);
         item.consume(1, player);
     }
 
-    //ok... this one......... i failed my calc test so i mightve been a little out of it
-    
     @Inject(method = "dropItem(Lnet/minecraft/world/entity/Entity;Z)V", at = @At("HEAD"))
     private void itemFrameFilledRemover(Entity entity, boolean dropItem, CallbackInfo ci) {
         ItemFrame interactedItemFrame = (ItemFrame) (Object) this;
         if (interactedItemFrame.getItem().get(DataComponents.CUSTOM_DATA) == null || !interactedItemFrame.getItem().get(DataComponents.CUSTOM_DATA).contains("parentMapPos")) return;
+        Level level = interactedItemFrame.level();
         BlockPos blockPosOfParent = tagToBlockPos(interactedItemFrame.getItem().get(DataComponents.CUSTOM_DATA).copyTag().getCompound("parentMapPos"));
         Vec3i direction = interactedItemFrame.getDirection().getNormal();
-        List<ItemFrame> itemFramesAtParentBlocks = interactedItemFrame.level().getEntitiesOfClass(ItemFrame.class, new AABB(blockPosOfParent));
-        if (itemFramesAtParentBlocks.isEmpty()) return;
-        ItemFrame parentItemFrame = null;
-        for (ItemFrame itemFrame : itemFramesAtParentBlocks) //i love that these are entities and not block entities :steam_happy:
-                if (itemFrame.getDirection().getNormal().equals(direction)) { parentItemFrame = itemFrame; break; }
-        if (parentItemFrame == null || parentItemFrame.getItem().get(DataComponents.CUSTOM_DATA) ==null || !parentItemFrame.getItem().get(DataComponents.CUSTOM_DATA).copyTag().contains("width")) return;
+        // finds normal item frame entities as well as Fast Item Frames blocks
+        ItemFrame parentItemFrame = FastItemFramesCompat.findFrame(level, blockPosOfParent, direction, frame -> true);
+        if (parentItemFrame == null || parentItemFrame.getItem().get(DataComponents.CUSTOM_DATA) == null || !parentItemFrame.getItem().get(DataComponents.CUSTOM_DATA).copyTag().contains("width")) return;
         int width = parentItemFrame.getItem().get(DataComponents.CUSTOM_DATA).copyTag().getInt("width"), height = parentItemFrame.getItem().get(DataComponents.CUSTOM_DATA).copyTag().getInt("height");
         ItemFrame[][] itemFrames = new ItemFrame[height][width];
         Vec3i widthDirection, heightDirection;
@@ -150,19 +149,22 @@ public abstract class ItemFrameMixin {
         for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) {
                 BlockPos currentItemFrameBlockPos = blockPosOfParent.offset(widthDirection.multiply(x).offset(heightDirection.multiply(y)));
-                List<ItemFrame> itemFramesAtBlock = interactedItemFrame.level().getEntitiesOfClass(ItemFrame.class, new AABB(currentItemFrameBlockPos));
-                if (itemFramesAtBlock.isEmpty()) {return;}
-                for (ItemFrame itemFrame : itemFramesAtBlock)
-                    if (itemFrame.getDirection().getNormal().equals(direction) && itemFrame.getItem().get(DataComponents.CUSTOM_DATA) != null && itemFrame.getItem().get(DataComponents.CUSTOM_DATA).contains("parentMapPos")) { itemFrames[y][x] = itemFrame; break; }
-                if (itemFrames[y][x] == null) {return;}
+                ItemFrame found = FastItemFramesCompat.findFrame(level, currentItemFrameBlockPos, direction,
+                        frame -> frame.getItem().get(DataComponents.CUSTOM_DATA) != null && frame.getItem().get(DataComponents.CUSTOM_DATA).contains("parentMapPos"));
+                if (found == null) return;
+                itemFrames[y][x] = found;
             }
         }
 
-        ItemStack itemDropped = createPreviewMap(width*height + parentItemFrame.getItem().get(DataComponents.MAP_ID).id(), width, height);
+        ItemStack itemDropped = createPreviewMap(width * height + parentItemFrame.getItem().get(DataComponents.MAP_ID).id(), width, height);
 
         for (ItemFrame[] itemFrameRow : itemFrames)
-            for (ItemFrame itemFrame : itemFrameRow)
+            for (ItemFrame itemFrame : itemFrameRow) {
                 itemFrame.setItem(ItemStack.EMPTY);
+                // The frame that is being removed right now is skipped: Fast Item Frames handles that one itself,
+                // and re-setting its block state while it is being broken could undo the removal.
+                if (itemFrame != interactedItemFrame) FastItemFramesCompat.markUpdated(itemFrame);
+            }
 
         interactedItemFrame.spawnAtLocation(itemDropped);
     }
