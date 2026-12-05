@@ -7,9 +7,12 @@ import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.ArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
+
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.permissions.PermissionCheck;
+
 
 public class CreateCommand {
     public final static int MAX_WIDTH = 128*Config.maxWidth;
@@ -17,9 +20,20 @@ public class CreateCommand {
 
     public CreateCommand(CommandDispatcher<CommandSourceStack> dispatcher) {
 
+        //this is such a stupid way to do this but i literally have no idea how to do it any other way since these arent techincally enums or something
+        PermissionCheck perm;
+        switch (Config.permissionLevel) {
+            case 1: perm = Commands.LEVEL_MODERATORS; break;
+            case 2: perm = Commands.LEVEL_GAMEMASTERS; break;
+            case 3: perm = Commands.LEVEL_ADMINS; break;
+            case 4: perm = Commands.LEVEL_OWNERS; break;
+            default: perm = Commands.LEVEL_ALL;
+        }
+
         dispatcher.register(
                 Commands.literal("map4image").then(
-                        Commands.literal("create").then(
+                        Commands.literal("create").requires(Commands.hasPermission(perm))
+                        .then(
                                 Commands.argument("link", StringArgumentType.string())
                                         .then(buildDitherBranch("floydsteinberg", MapGenerationUtils.DitherType.FLOYDSTEINBERG))
                                         .then(buildDitherBranch("none", MapGenerationUtils.DitherType.NONE))
@@ -52,7 +66,6 @@ public class CreateCommand {
 
     private int create(CommandContext<CommandSourceStack> command, MapGenerationUtils.DitherType dither, MapGenerationUtils.FlipType flipType) {
         if (command.getSource().getPlayer() == null) return 0;
-
         try {
             CreateCommandThread createCommandThread = new CreateCommandThread(command, dither, flipType);
             createCommandThread.start();
