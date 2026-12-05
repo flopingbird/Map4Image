@@ -93,7 +93,7 @@ public abstract class ItemFrameMixin extends HangingEntityMixin {
         }
 
         if (failed) {
-            player.sendSystemMessage(
+            player.sendOverlayMessage(
                     Component.literal(
                             "The map you are currently trying to place does not have valid placement. ("
                                     + width + "x" + height + ")"

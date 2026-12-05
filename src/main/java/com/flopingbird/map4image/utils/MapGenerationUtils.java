@@ -213,7 +213,6 @@ public class MapGenerationUtils {
 
     //returns int array first value being the coresponding map color byte and the second value being the coresponding rgb int value
     public static int[] findClosetMapColorByte (int[] rgb) {
-        //TODO add transparency
         int minDistValue = Integer.MAX_VALUE;
         int minDistIndex = -1;
         int[] rgbValue = new int[0];
