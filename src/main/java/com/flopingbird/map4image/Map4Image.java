@@ -4,7 +4,6 @@ import com.flopingbird.map4image.commands.*;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
-import net.neoforged.neoforge.server.command.ConfigCommand;
 import org.slf4j.Logger;
 
 import com.mojang.logging.LogUtils;
@@ -32,7 +31,7 @@ public class Map4Image
         // Do not add this line if there are no @SubscribeEvent-annotated functions in this class, like onServerStarting() below.
         NeoForge.EVENT_BUS.register(Map4Image.class);
 
-        modContainer.registerConfig(ModConfig.Type.COMMON, Config.SPEC);
+        modContainer.registerConfig(ModConfig.Type.LOCAL, Config.SPEC);
     }
 
     @SubscribeEvent
@@ -41,7 +40,6 @@ public class Map4Image
         new CreateCommand(event.getDispatcher());
         new DithersCommand(event.getDispatcher());
 
-        ConfigCommand.register(event.getDispatcher());
         LOGGER.info("Created commands for Map4Image");
     }
 
